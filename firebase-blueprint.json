@@ -1,0 +1,233 @@
+{
+  "entities": {
+    "Profile": {
+      "title": "Profile",
+      "description": "Private user account profile keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "displayName": {
+          "type": "string",
+          "description": "Display name shown for the user or Guest for anonymous sessions.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when the profile was created."
+        }
+      },
+      "required": ["displayName", "createdAt"]
+    },
+    "Domain": {
+      "title": "Domain",
+      "description": "Interview question bank category keyed by short slug.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Human-readable domain name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "description": "Concise summary of topics covered in this domain.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "order": {
+          "type": "integer",
+          "description": "Display sort order starting at 1."
+        }
+      },
+      "required": ["name", "description", "order"]
+    },
+    "UserDomainProfile": {
+      "title": "UserDomainProfile",
+      "description": "User self-assessment and calibrated skill level within a specific domain.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "domainSlug": {
+          "type": "string",
+          "description": "Short slug referencing a document in domains.",
+          "enum": [
+            "dsa",
+            "system-design",
+            "frontend",
+            "backend",
+            "behavioral",
+            "javascript",
+            "python"
+          ]
+        },
+        "selfRatedStatement": {
+          "type": "string",
+          "description": "User's own plain-English note on their comfort and gaps in this domain.",
+          "minLength": 0,
+          "maxLength": 500
+        },
+        "selfRatedLevel": {
+          "type": "string",
+          "description": "Self-selected baseline familiarity.",
+          "enum": ["beginner", "intermediate", "advanced"]
+        },
+        "assessedLevel": {
+          "type": "string",
+          "description": "System-derived level from real attempt performance; empty string until assessed.",
+          "enum": ["", "beginner", "intermediate", "advanced"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when this domain profile was created."
+        }
+      },
+      "required": [
+        "userId",
+        "domainSlug",
+        "selfRatedStatement",
+        "selfRatedLevel",
+        "assessedLevel",
+        "createdAt"
+      ]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Reusable technical interview prompt tagged by domain and difficulty.",
+      "type": "object",
+      "properties": {
+        "domainSlug": {
+          "type": "string",
+          "description": "Short slug referencing a document in domains.",
+          "enum": [
+            "dsa",
+            "system-design",
+            "frontend",
+            "backend",
+            "behavioral",
+            "javascript",
+            "python"
+          ]
+        },
+        "difficulty": {
+          "type": "string",
+          "description": "Difficulty band for the prompt.",
+          "enum": ["easy", "medium", "hard"]
+        },
+        "questionText": {
+          "type": "string",
+          "description": "Complete technical question prompt shown to the candidate.",
+          "minLength": 10,
+          "maxLength": 4000
+        },
+        "topicTags": {
+          "type": "array",
+          "description": "Bounded list of 1 to 8 short topic tag strings."
+        },
+        "generatedBy": {
+          "type": "string",
+          "description": "Origin of the question record.",
+          "enum": ["ai", "seed"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when the question was stored."
+        }
+      },
+      "required": [
+        "domainSlug",
+        "difficulty",
+        "questionText",
+        "topicTags",
+        "generatedBy",
+        "createdAt"
+      ]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Individual user answer and scored feedback record for a question.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the attempt author.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "questionId": {
+          "type": "string",
+          "description": "Document ID referencing a question in questions.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userAnswer": {
+          "type": "string",
+          "description": "Candidate response submitted for evaluation.",
+          "minLength": 1,
+          "maxLength": 10000
+        },
+        "score": {
+          "type": "integer",
+          "description": "Whole number score from 0 to 100."
+        },
+        "feedbackSummary": {
+          "type": "string",
+          "description": "Concise summary of the evaluation.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "feedbackDetail": {
+          "type": "object",
+          "description": "Structured feedback breakdown: strengths, gaps, improvedAnswer, and followUpQuestion."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp recording when the attempt was saved."
+        }
+      },
+      "required": [
+        "userId",
+        "questionId",
+        "userAnswer",
+        "score",
+        "feedbackSummary",
+        "feedbackDetail",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/Profile" },
+      "description": "Private user profile documents keyed by Auth UID."
+    },
+    "/domains/{domainSlug}": {
+      "schema": { "$ref": "#/entities/Domain" },
+      "description": "Publicly readable (to signed-in users) interview domain catalog keyed by slug."
+    },
+    "/userDomainProfiles/{profileId}": {
+      "schema": { "$ref": "#/entities/UserDomainProfile" },
+      "description": "Per-user domain self-ratings and assessed skill levels."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Shared question bank of seeded and AI-generated prompts."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Per-user question attempts, whole-number scores, and structured feedback."
+    }
+  }
+}

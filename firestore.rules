@@ -1,0 +1,269 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Global hardened helpers
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidDomainSlug(slug) {
+      return slug in [
+        'dsa',
+        'system-design',
+        'frontend',
+        'backend',
+        'behavioral',
+        'javascript',
+        'python'
+      ];
+    }
+
+    // Validation Blueprints
+    function isValidProfile(data) {
+      return data.keys().hasAll(['displayName', 'createdAt'])
+        && data.keys().hasOnly(['displayName', 'createdAt'])
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 80
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDomain(data) {
+      return data.keys().hasAll(['name', 'description', 'order'])
+        && data.keys().hasOnly(['name', 'description', 'order'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 80
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 400
+        && data.order is int
+        && data.order >= 1
+        && data.order <= 100;
+    }
+
+    function isValidUserDomainProfile(data) {
+      return data.keys().hasAll([
+          'userId',
+          'domainSlug',
+          'selfRatedStatement',
+          'selfRatedLevel',
+          'assessedLevel',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'domainSlug',
+          'selfRatedStatement',
+          'selfRatedLevel',
+          'assessedLevel',
+          'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.domainSlug is string
+        && isValidDomainSlug(data.domainSlug)
+        && data.selfRatedStatement is string
+        && data.selfRatedStatement.size() <= 500
+        && data.selfRatedLevel in ['beginner', 'intermediate', 'advanced']
+        && data.assessedLevel in ['', 'beginner', 'intermediate', 'advanced']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidQuestion(data) {
+      return data.keys().hasAll([
+          'domainSlug',
+          'difficulty',
+          'questionText',
+          'topicTags',
+          'generatedBy',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'domainSlug',
+          'difficulty',
+          'questionText',
+          'topicTags',
+          'generatedBy',
+          'createdAt'
+        ])
+        && data.domainSlug is string
+        && isValidDomainSlug(data.domainSlug)
+        && data.difficulty in ['easy', 'medium', 'hard']
+        && data.questionText is string
+        && data.questionText.size() >= 10
+        && data.questionText.size() <= 4000
+        && data.topicTags is list
+        && data.topicTags.size() >= 1
+        && data.topicTags.size() <= 8
+        && data.topicTags[0] is string
+        && data.topicTags[0].size() >= 1
+        && data.topicTags[0].size() <= 40
+        && data.generatedBy in ['ai', 'seed']
+        && data.createdAt is timestamp;
+    }
+
+    function isValidFeedbackDetail(detail) {
+      return detail is map
+        && detail.keys().hasAll(['strengths', 'gaps', 'improvedAnswer', 'followUpQuestion'])
+        && detail.keys().hasOnly(['strengths', 'gaps', 'improvedAnswer', 'followUpQuestion'])
+        && detail.strengths is string
+        && detail.strengths.size() >= 1
+        && detail.strengths.size() <= 3000
+        && detail.gaps is string
+        && detail.gaps.size() >= 1
+        && detail.gaps.size() <= 3000
+        && detail.improvedAnswer is string
+        && detail.improvedAnswer.size() >= 1
+        && detail.improvedAnswer.size() <= 3000
+        && detail.followUpQuestion is string
+        && detail.followUpQuestion.size() >= 1
+        && detail.followUpQuestion.size() <= 3000;
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll([
+          'userId',
+          'questionId',
+          'userAnswer',
+          'score',
+          'feedbackSummary',
+          'feedbackDetail',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'userId',
+          'questionId',
+          'userAnswer',
+          'score',
+          'feedbackSummary',
+          'feedbackDetail',
+          'createdAt'
+        ])
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && isValidId(data.questionId)
+        && data.userAnswer is string
+        && data.userAnswer.size() >= 1
+        && data.userAnswer.size() <= 10000
+        && data.score is int
+        && data.score >= 0
+        && data.score <= 100
+        && data.feedbackSummary is string
+        && data.feedbackSummary.size() >= 1
+        && data.feedbackSummary.size() <= 1000
+        && isValidFeedbackDetail(data.feedbackDetail)
+        && data.createdAt is timestamp;
+    }
+
+    // 1. User profiles (document ID == userId)
+    match /profiles/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().createdAt == request.time;
+      allow update: if isValidId(userId)
+        && isOwner(userId)
+        && isValidProfile(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']);
+      allow delete: if isValidId(userId) && isOwner(userId);
+    }
+
+    // 2. Domains catalog (document ID == short slug; readable by any signed-in user, immutable once seeded)
+    match /domains/{domainSlug} {
+      allow get: if isValidId(domainSlug) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(domainSlug)
+        && isSignedIn()
+        && isValidDomainSlug(domainSlug)
+        && isValidDomain(incoming())
+        && !exists(/databases/$(database)/documents/domains/$(domainSlug));
+      allow update, delete: if false;
+    }
+
+    // 3. Per-user domain profiles
+    match /userDomainProfiles/{profileId} {
+      allow get: if isValidId(profileId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid;
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(profileId)
+        && isSignedIn()
+        && isValidUserDomainProfile(incoming())
+        && profileId == request.auth.uid + '_' + incoming().domainSlug
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/domains/$(incoming().domainSlug));
+      allow update: if isValidId(profileId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid
+        && isValidUserDomainProfile(incoming())
+        && incoming().userId == existing().userId
+        && incoming().domainSlug == existing().domainSlug
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'selfRatedStatement',
+          'selfRatedLevel',
+          'assessedLevel'
+        ]);
+      allow delete: if isValidId(profileId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid;
+    }
+
+    // 4. Shared question bank (readable by any signed-in user, immutable once stored)
+    match /questions/{questionId} {
+      allow get: if isValidId(questionId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isValidId(questionId)
+        && isSignedIn()
+        && isValidQuestion(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/domains/$(incoming().domainSlug));
+      allow update, delete: if false;
+    }
+
+    // 5. User attempts and scored feedback
+    match /attempts/{attemptId} {
+      allow get: if isValidId(attemptId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid;
+      allow list: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+      allow create: if isValidId(attemptId)
+        && isSignedIn()
+        && isValidAttempt(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/questions/$(incoming().questionId));
+      allow update: if false;
+      allow delete: if isValidId(attemptId)
+        && isSignedIn()
+        && existing().userId == request.auth.uid;
+    }
+  }
+}
