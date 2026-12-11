@@ -5,14 +5,21 @@ Interseva is a technical interview preparation platform for engineers. Users sel
 ## Tools and architecture
 
 - **Frontend**: React 19, TypeScript, Vite, and Tailwind CSS (warm-paper design tokens defined in `src/styles/tokens.ts`).
-- **Backend API**: Express server (`server.ts`) running on port 3000 that serves the SPA and exposes server-only AI endpoints (`/api/questions/generate` and `/api/attempts/score`) with per-IP rate limiting and request validation.
+- **Backend API**: Shared server handlers (`src/lib/apiHandlers.ts`) powering both the local/Express server (`server.ts`) and Vercel Serverless Functions (`api/questions/generate.ts` and `api/attempts/score.ts`) with request validation, 32 KB payload limits, and per-IP rate limiting.
 - **AI generation & scoring**: `@google/genai` SDK isolated in `src/lib/ai-client.ts`, reading `GEMINI_API_KEY` solely from server environment variables (`process.env`). No AI keys or model credentials are bundled into browser assets.
 - **Auth & persistence**: Firebase Authentication (Email/Password and Anonymous guest sessions with automatic account-upgrade linking) and Cloud Firestore, protected by strict rules in `firestore.rules`.
 
 ## Security and environment variables
 
-- **`GEMINI_API_KEY`** (server-only secret): Required by `server.ts` / `src/lib/ai-client.ts`. Configured via AI Studio Secrets / Cloud Run environment variables and never exposed via `VITE_` or client bundles.
+- **`GEMINI_API_KEY`** (server-only secret): Required by `src/lib/ai-client.ts`. Configure this in AI Studio Secrets or Vercel Project Settings → Environment Variables (`GEMINI_API_KEY`). Never expose it via `VITE_` or client bundles.
 - **`firebase-applet-config.json`** (public client config): Identifies the Firebase project and Firestore database in the browser. Data isolation is enforced on the Firebase servers via `firestore.rules`.
+
+## Deploying to Vercel
+
+1. Import the repository into Vercel (or run `vercel` from the project root). `vercel.json` is preconfigured for Vite (`npm run build` → `dist`), serverless function routing (`/api/*`), and SPA fallback rewrites.
+2. In **Vercel → Project Settings → Environment Variables**, add `GEMINI_API_KEY` (server-side only; do not prefix with `VITE_`).
+3. In **Firebase Console → Authentication → Settings → Authorized domains**, add your `*.vercel.app` deployment URL (and any custom domain) so Email/Password and Anonymous sign-in work on the hosted domain.
+4. Deploy `firestore.rules` if you update any rule definitions (`firebase deploy --only firestore:rules`).
 
 ## Data model
 
