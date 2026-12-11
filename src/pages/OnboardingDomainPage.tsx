@@ -97,7 +97,7 @@ export function OnboardingDomainPage({
               {errorText ? (
                 <p
                   role="alert"
-                  className="p-2 rounded-sm border border-ink/30 bg-canvas text-body-sm text-ink"
+                  className="p-2 rounded-sm border border-ink/30 bg-canvas text-body-sm text-ink break-words"
                 >
                   {errorText}
                 </p>

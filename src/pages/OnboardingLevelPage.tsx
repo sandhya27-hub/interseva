@@ -6,7 +6,7 @@ import {
   getStatementById,
   getStatementsForDomain,
 } from '../data/onboardingStatements';
-import {formatAuthError} from '../lib/authErrors';
+import {formatUserFacingError} from '../lib/authErrors';
 import {upsertUserDomainProfile} from '../lib/firestoreService';
 import type {DomainSlug} from '../lib/firestoreValidation';
 import {getPracticeRoute, type AppRoute} from '../lib/routes';
@@ -84,19 +84,11 @@ export function OnboardingLevelPage({
       await refreshDomainProfiles();
       onNavigate(getPracticeRoute(selectedDomainSlug));
     } catch (error) {
-      const authMessage = formatAuthError(error);
-      const isAuthError =
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        typeof (error as {code: unknown}).code === 'string' &&
-        (error as {code: string}).code.startsWith('auth/');
       setErrorText(
-        isAuthError
-          ? authMessage
-          : error instanceof Error
-            ? error.message
-            : 'Unable to save your domain selection. Try again.',
+        formatUserFacingError(
+          error,
+          'Unable to save your domain selection. Try again.',
+        ),
       );
     } finally {
       setIsSaving(false);
@@ -170,7 +162,7 @@ export function OnboardingLevelPage({
       {errorText ? (
         <p
           role="alert"
-          className="p-2 rounded-sm border border-ink/30 bg-canvas text-body-sm text-ink"
+          className="p-2 rounded-sm border border-ink/30 bg-canvas text-body-sm text-ink break-words"
         >
           {errorText}
         </p>

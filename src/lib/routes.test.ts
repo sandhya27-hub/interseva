@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {formatAuthError} from './authErrors';
+import {formatAuthError, formatUserFacingError} from './authErrors';
 import {isStylePreviewRoute, resolveRoute} from './routes';
 import {colorCatalog, layout, spacing, typeScale} from '../styles/tokens';
 
@@ -27,6 +27,19 @@ test('formatAuthError translates Firebase Auth codes into clear messages', () =>
   assert.match(formatAuthError({code: 'auth/invalid-credential'}), /did not match/i);
   assert.match(formatAuthError({code: 'auth/operation-not-allowed'}), /Firebase console/i);
   assert.match(formatAuthError({code: 'auth/weak-password'}), /6 characters/i);
+});
+
+test('formatUserFacingError unwraps JSON FirestoreErrorInfo instead of leaking raw JSON', () => {
+  const rawPermissionError = new Error(
+    JSON.stringify({
+      error: 'Missing or insufficient permissions.',
+      operationType: 'get',
+      path: 'userDomainProfiles/uid_system-design',
+    }),
+  );
+  const formatted = formatUserFacingError(rawPermissionError, 'Fallback');
+  assert.equal(formatted.startsWith('{'), false);
+  assert.match(formatted, /sign/i);
 });
 
 test('color palette stays strictly within 6 named design tokens', () => {

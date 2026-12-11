@@ -16,6 +16,7 @@ test('Dirty Dozen #1/#2/#3/#12: firestore.rules enforces auth, owner-only profil
   assert.match(rules, /allow list: if false;/);
   assert.match(rules, /allow list: if isSignedIn\(\)\s+&& resource\.data\.userId == request\.auth\.uid;/);
   assert.match(rules, /profileId == request\.auth\.uid \+ '_' \+ incoming\(\)\.domainSlug/);
+  assert.match(rules, /isOwnUserDomainProfileId\(profileId\)\s+&& \(resource == null \|\| existing\(\)\.userId == request\.auth\.uid\)/);
   assert.match(rules, /incoming\(\)\.createdAt == request\.time/);
   assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/questions\/\$\(incoming\(\)\.questionId\)\)/);
   assert.match(rules, /exists\(\/databases\/\$\(database\)\/documents\/domains\/\$\(incoming\(\)\.domainSlug\)\)/);

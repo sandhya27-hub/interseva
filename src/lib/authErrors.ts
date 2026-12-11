@@ -1,3 +1,37 @@
+function unwrapFirestoreErrorJson(rawMessage: string): string {
+  const trimmed = rawMessage.trim();
+  if (!trimmed.startsWith('{')) {
+    return rawMessage;
+  }
+
+  let parsedMessage = '';
+  try {
+    const parsed = JSON.parse(trimmed) as {error?: unknown};
+    if (typeof parsed.error === 'string') {
+      parsedMessage = parsed.error.trim();
+    }
+  } catch {
+    return rawMessage;
+  }
+
+  if (!parsedMessage) {
+    return rawMessage;
+  }
+
+  const lower = parsedMessage.toLowerCase();
+  if (lower.includes('insufficient permissions') || lower.includes('permission-denied')) {
+    return 'Unable to access or save this record with your current session. Try signing in again.';
+  }
+  if (lower.includes('quota exceeded')) {
+    return 'Daily Firestore quota was reached on this project. Quota resets tomorrow.';
+  }
+  if (lower.includes('offline')) {
+    return 'Could not reach Firestore right now. Check your connection and try again.';
+  }
+
+  return parsedMessage;
+}
+
 export function formatAuthError(error: unknown): string {
   if (!error || typeof error !== 'object') {
     return 'Authentication failed. Check your details and try again.';
@@ -27,7 +61,26 @@ export function formatAuthError(error: unknown): string {
       return 'Network request failed. Check your connection and try again.';
     default:
       return error instanceof Error && error.message
-        ? error.message
+        ? unwrapFirestoreErrorJson(error.message)
         : 'Authentication failed. Try again.';
   }
 }
+
+export function formatUserFacingError(error: unknown, fallback: string): string {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    typeof (error as {code: unknown}).code === 'string' &&
+    (error as {code: string}).code.startsWith('auth/')
+  ) {
+    return formatAuthError(error);
+  }
+
+  if (error instanceof Error && error.message.trim().length > 0) {
+    return unwrapFirestoreErrorJson(error.message);
+  }
+
+  return fallback;
+}
+

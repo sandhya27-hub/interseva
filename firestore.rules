@@ -40,6 +40,18 @@ service cloud.firestore {
       ];
     }
 
+    function isOwnUserDomainProfileId(profileId) {
+      return isSignedIn() && (
+        profileId == request.auth.uid + '_dsa'
+        || profileId == request.auth.uid + '_system-design'
+        || profileId == request.auth.uid + '_frontend'
+        || profileId == request.auth.uid + '_backend'
+        || profileId == request.auth.uid + '_behavioral'
+        || profileId == request.auth.uid + '_javascript'
+        || profileId == request.auth.uid + '_python'
+      );
+    }
+
     // Validation Blueprints
     function isValidProfile(data) {
       return data.keys().hasAll(['displayName', 'createdAt'])
@@ -210,7 +222,8 @@ service cloud.firestore {
     match /userDomainProfiles/{profileId} {
       allow get: if isValidId(profileId)
         && isSignedIn()
-        && existing().userId == request.auth.uid;
+        && isOwnUserDomainProfileId(profileId)
+        && (resource == null || existing().userId == request.auth.uid);
       allow list: if isSignedIn()
         && resource.data.userId == request.auth.uid;
       allow create: if isValidId(profileId)
