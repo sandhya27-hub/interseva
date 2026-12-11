@@ -1,4 +1,4 @@
-import {GoogleGenAI, ThinkingLevel, Type} from '@google/genai';
+import {GoogleGenAI, Type} from '@google/genai';
 import {
   buildQuestionPrompt,
   parseGeneratedQuestionJson,
@@ -16,7 +16,7 @@ import {
  * Single server-side module for AI model configuration and Gemini calls.
  * Switch models later by updating AI_MODEL_NAME here.
  */
-export const AI_MODEL_NAME = 'gemini-4-hydrogen';
+export const AI_MODEL_NAME = 'gemini-3.5-flash-lite';
 
 export class QuestionGenerationError extends Error {
   readonly statusCode: number;
@@ -60,6 +60,7 @@ const QUESTION_RESPONSE_SCHEMA = {
     },
     difficulty: {
       type: Type.STRING,
+      enum: ['easy', 'medium', 'hard'],
       description: 'One of: easy, medium, or hard.',
     },
     topicTags: {
@@ -125,9 +126,6 @@ async function requestJsonOnce(
     contents: userPrompt,
     config: {
       systemInstruction,
-      thinkingConfig: {
-        thinkingLevel: ThinkingLevel.LOW,
-      },
       responseMimeType: 'application/json',
       responseSchema,
     },
@@ -164,7 +162,7 @@ async function requestWithTransientRetry(
   userPrompt: string,
   responseSchema: Record<string, unknown>,
 ): Promise<string> {
-  const maxUpstreamRetries = 3;
+  const maxUpstreamRetries = 2;
   for (let attempt = 1; attempt <= maxUpstreamRetries; attempt++) {
     try {
       return await requestJsonOnce(
@@ -178,7 +176,7 @@ async function requestWithTransientRetry(
       const isServerTransient =
         status === 500 || status === 502 || status === 503;
       if (isServerTransient && attempt < maxUpstreamRetries) {
-        await sleep(600 * attempt);
+        await sleep(350 * attempt);
         continue;
       }
       throw error;

@@ -54,6 +54,63 @@ function countWords(text: string): number {
   return trimmed.split(/\s+/).length;
 }
 
+async function readJsonResponse<T>(
+  response: Response,
+): Promise<{ok: true; data: T} | {ok: false; message: string}> {
+  let rawText = '';
+  try {
+    rawText = await response.text();
+  } catch {
+    return {
+      ok: false,
+      message: `Unable to read server response (HTTP ${response.status}).`,
+    };
+  }
+
+  let parsed: (T & {error?: string}) | null = null;
+  if (rawText.trim().length > 0) {
+    try {
+      parsed = JSON.parse(rawText) as T & {error?: string};
+    } catch {
+      parsed = null;
+    }
+  }
+
+  if (!response.ok) {
+    if (parsed && typeof parsed.error === 'string' && parsed.error.trim().length > 0) {
+      return {ok: false, message: parsed.error};
+    }
+    if (response.status === 504) {
+      return {
+        ok: false,
+        message:
+          'The server timed out waiting for a response (HTTP 504). Wait a moment and try again.',
+      };
+    }
+    if (response.status === 404) {
+      return {
+        ok: false,
+        message:
+          'The API route was not found on this deployment (HTTP 404). Verify your /api functions are deployed.',
+      };
+    }
+    return {
+      ok: false,
+      message: `The server returned an unexpected error (HTTP ${response.status}). Check server logs and GEMINI_API_KEY, then retry.`,
+    };
+  }
+
+  if (!parsed) {
+    return {
+      ok: false,
+      message:
+        'The API returned a non-JSON response. Verify /api serverless routing and server environment configuration.',
+    };
+  }
+
+  return {ok: true, data: parsed};
+}
+
 function QuestionGenerationSkeleton({
   questionNumber,
   domainName,
@@ -270,20 +327,18 @@ export function PracticeSessionPage({
           }),
         });
 
-        const payload = (await response.json()) as GeneratedApiResponse;
+        const parsed = await readJsonResponse<GeneratedApiResponse>(response);
         if (requestId !== requestIdRef.current) {
           return;
         }
 
-        if (!response.ok) {
-          setErrorText(
-            payload.error ||
-              'The server could not generate a question right now. Retry below or switch domains.',
-          );
+        if (!parsed.ok) {
+          setErrorText(parsed.message);
           setQuestion(null);
           return;
         }
 
+        const payload = parsed.data;
         let storedQuestion: QuestionRecord = {
           id: `local-${Date.now()}`,
           domainSlug: targetSlug,
@@ -384,14 +439,13 @@ export function PracticeSessionPage({
         }),
       });
 
-      const payload = (await response.json()) as ScoredAttemptApiResponse;
-      if (!response.ok) {
-        setErrorText(
-          payload.error ||
-            'Could not score your answer right now. Your draft is still here—submit again when ready.',
-        );
+      const parsed = await readJsonResponse<ScoredAttemptApiResponse>(response);
+      if (!parsed.ok) {
+        setErrorText(parsed.message);
         return;
       }
+
+      const payload = parsed.data;
 
       let savedToFirestore = false;
       let saveWarning: string | null = null;
